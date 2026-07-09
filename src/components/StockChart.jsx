@@ -29,21 +29,28 @@ function CustomTooltip({ active, payload, label, timeframe }) {
 const TICK_COUNTS = { '1D': 6, '1W': 7, '1M': 6, '1Y': 7 }
 
 export default function StockChart() {
-  const { selectedTicker, prices } = useStore()
-  const [timeframe, setTimeframe] = useState('1M')
+  const { 
+    selectedTicker, prices, 
+    timeframe, setTimeframe, 
+    historyData, historyLoading, 
+    apiError 
+  } = useStore()
 
   const stock = STOCKS[selectedTicker]
   const currentPrice = prices[selectedTicker] ?? 0
 
   const chartData = useMemo(() => {
-    if (!stock) return []
-    const slice = sliceByTimeframe(stock.history, timeframe)
+    if (!historyData || historyData.length === 0) return []
+    // If using simulated history, we slice it; real history is already trimmed.
+    const isMock = historyData.length > 1000
+    const slice = isMock ? sliceByTimeframe(historyData, timeframe) : historyData
+
     // Append current live price as last point
     return [
       ...slice,
       { time: new Date().toISOString(), price: currentPrice },
     ]
-  }, [stock, timeframe, currentPrice])
+  }, [historyData, timeframe, currentPrice])
 
   const openPrice = chartData[0]?.price ?? 0
   const change = calcChange(currentPrice, openPrice)
@@ -107,7 +114,23 @@ export default function StockChart() {
       </div>
 
       {/* Chart */}
-      <div className="h-56 sm:h-72 w-full -mx-1">
+      <div className="h-56 sm:h-72 w-full -mx-1 relative">
+        {historyLoading && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#111113]/50 backdrop-blur-[2px] rounded-xl transition-all duration-200">
+            <span className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mb-2" />
+            <p className="text-[10px] text-[#71717a] font-medium tracking-wide uppercase">Updating Chart...</p>
+          </div>
+        )}
+
+        {apiError && !historyLoading && (
+          <div className="absolute top-2 right-2 z-10 max-w-[200px] bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-lg select-none">
+            <Info className="w-3 h-3 text-rose-500 flex-shrink-0" />
+            <span className="text-[9px] text-rose-400 font-medium leading-tight">
+              {apiError.toLowerCase().includes("limit") ? "API limit reached. Showing sim data." : apiError}
+            </span>
+          </div>
+        )}
+
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <defs>
