@@ -25,19 +25,26 @@ function Sparkline({ data, color }) {
 }
 
 function WatchlistItem({ ticker }) {
-  const { prices, prevPrices, setSelectedTicker, selectedTicker, setActiveView } = useStore()
+  const { prices, prevPrices, setSelectedTicker, selectedTicker, setActiveView, quotes } = useStore()
   const stock = STOCKS[ticker]
   const currentPrice = prices[ticker] ?? 0
-  const openPrice = stock.history[0]?.price ?? currentPrice
-  const change = calcChange(currentPrice, stock.history[Math.max(0, stock.history.length - 24)]?.price ?? openPrice)
+
+  // Calculate change percent using real API data (quotes) if available, otherwise fall back to history slice
+  const quote = quotes[ticker]
+  const change = quote && quote.percent_change !== undefined
+    ? parseFloat(quote.percent_change)
+    : calcChange(currentPrice, stock.history[Math.max(0, stock.history.length - 24)]?.price ?? (stock.history[0]?.price || currentPrice))
+
   const isPositive = change >= 0
   const color = isPositive ? '#10b981' : '#f43f5e'
 
-  // Last 48h sparkline data
-  const sparkData = useMemo(() =>
-    stock.history.slice(-48).map(d => ({ price: d.price })),
-    [stock]
-  )
+  // Shift pre-seeded history so it matches the current live price (no visual jump at the end of the sparkline)
+  const sparkData = useMemo(() => {
+    const history = stock.history.slice(-48)
+    const lastPrice = history[history.length - 1]?.price || currentPrice
+    const diff = currentPrice - lastPrice
+    return history.map(d => ({ price: parseFloat((d.price + diff).toFixed(2)) }))
+  }, [stock, currentPrice])
 
   const isSelected = selectedTicker === ticker
 
@@ -45,10 +52,10 @@ function WatchlistItem({ ticker }) {
     <button
       id={`watchlist-${ticker}`}
       onClick={() => { setSelectedTicker(ticker); setActiveView('dashboard') }}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group min-h-[48px] ${
+      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group min-h-[48px] cursor-pointer ${
         isSelected
-          ? 'bg-[#18181b] border border-[#27272a]'
-          : 'hover:bg-[#111113] border border-transparent'
+          ? 'bg-[#1c1c1f] border border-[#3f3f46] shadow-md shadow-black/10'
+          : 'hover:bg-[#18181b] border border-transparent hover:border-[#27272a] hover:scale-[1.01]'
       }`}
     >
       {/* Ticker Badge */}
